@@ -1,0 +1,12 @@
+{
+  "name": "أسهم بئر الخانق",
+  "short_name": "بئر الخانق",
+  "description": "متابعة أسهم مشروع حفر بئر مياه ارتوازية - منطقة الخانق (الضليعة)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "ar",
+  "dir": "rtl",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e"
+}
