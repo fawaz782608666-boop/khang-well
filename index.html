@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>متابعة أسهم مشروع بئر الخانق – الضليعة</title>
+  <!-- Tailwind CSS for responsive RTL layout and design tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Arabic typography (Cairo & Tajawal) -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <!-- Client-side OCR engine (Tesseract.js) for transfer receipt images -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, sans-serif;
+      background: #f2f7f5;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .hero-surface {
+      background:
+        radial-gradient(circle at 14% 16%, rgba(52, 211, 153, 0.25), transparent 44%),
+        radial-gradient(circle at 86% 84%, rgba(20, 184, 166, 0.28), transparent 48%),
+        linear-gradient(135deg, #054a37 0%, #0d746a 55%, #0f5c57 100%);
+    }
+    .pdf-page-shell {
+      background: #ffffff;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4);
+      border-radius: 0.75rem;
+      overflow: hidden;
+      margin: 0 auto;
+      position: relative;
+    }
+    .pdf-page-canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+    .pdf-page-badge {
+      position: absolute;
+      top: 0.65rem;
+      left: 0.65rem;
+      background: rgba(15, 23, 42, 0.84);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-200 selection:text-emerald-950">
+  <!-- Full-Screen Multi-Page High-DPI PDF Viewer Overlay -->
+  <div id="pdf-viewer-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <header class="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-white">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2.5 py-1 rounded-full shrink-0">
+          عارض PDF كامل
+        </span>
+        <h2 id="viewer-title" class="text-sm sm:text-base font-extrabold truncate">مستند المشروع</h2>
+        <span id="viewer-page-info" class="text-xs text-slate-300 shrink-0"></span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="viewer-mode-btn" type="button" onclick="toggleViewerViewMode()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg transition">عرض صفحة واحدة</button>
+        <button id="viewer-prev-btn" type="button" onclick="changeViewerPage(-1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">السابقة</button>
+        <button id="viewer-next-btn" type="button" onclick="changeViewerPage(1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">التالية</button>
+        <button type="button" onclick="setViewerZoomMode('fit')" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">ملاءمة العرض</button>
+        <button type="button" onclick="setViewerZoomMode(1)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">100%</button>
+        <button type="button" onclick="setViewerZoomMode(1.5)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">150%</button>
+        <button type="button" onclick="setViewerZoomMode(2)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg transition">200%</button>
+        <button type="button" onclick="adjustViewerZoom(0.25)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold px-2.5 py-1.5 rounded-lg transition">+</button>
+        <button type="button" onclick="adjustViewerZoom(-0.25)" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold px-2.5 py-1.5 rounded-lg transition">-</button>
+        <button type="button" onclick="toggleViewerFullscreen()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">ملء الشاشة</button>
+        <button type="button" onclick="openCurrentPdfInNewTab()" class="bg-teal-700 hover:bg-teal-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">فتح في تبويب مستقل</button>
+        <button type="button" onclick="closePdfViewer()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg transition">العودة للتطبيق</button>
+      </div>
+    </header>
+
+    <!-- Write-once vault empty state (no edit/replace/delete controls) -->
+    <div id="viewer-empty-state" class="hidden flex-1 flex items-center justify-center p-6">
+      <div class="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-white space-y-4">
+        <div class="text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 inline-block px-3 py-1 rounded-full">
+          الخزنة فارغة لهذه الخانة
+        </div>
+        <h3 id="viewer-empty-title" class="text-lg font-extrabold">لم يُرفع ملف PDF في هذه الخانة بعد</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          يُضاف ملف PDF لمرة واحدة فقط في متصفح هذا الجهاز ولا يمكن تغييره أو حذفه أو استبداله بعد الرفع.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <label id="viewer-upload-label" class="cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition">
+            رفع الملف مرة واحدة
+            <input id="viewer-upload-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+          </label>
+          <button type="button" onclick="closePdfViewer()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition">
+            العودة للتطبيق
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="viewer-stage-wrap" class="flex-1 p-3 sm:p-6 overflow-auto">
+      <div id="viewer-status" class="text-center text-xs font-bold text-emerald-300 mb-3"></div>
+      <div id="viewer-pages-container" class="space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5">
+    <!-- Emerald/Teal Hero Card (strictly without "وضواحيها", only WhatsApp share button inside) -->
+    <header class="hero-surface text-white rounded-3xl p-5 sm:p-8 shadow-xl border border-emerald-900/20 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-2 bg-white/15 border border-white/25 rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold">
+          <span>💧</span>
+          <span>قال رسول الله ﷺ: «أفضل الصدقة سقي الماء»</span>
+        </div>
+        <span id="hard-lock-badge" class="inline-flex items-center gap-1.5 bg-black/25 border border-white/20 text-emerald-200 rounded-full px-3 py-1 text-[11px] font-extrabold">
+          <span>🔒</span>
+          <span>نسخة مقفلة ومعتمدة للمجموعات</span>
+        </span>
+      </div>
+
+      <div class="space-y-2.5">
+        <h1 class="text-2xl sm:text-4xl font-extrabold leading-tight">
+          مشروع حفر بئر مياه ارتوازية - منطقة الخانق
+        </h1>
+        <p class="text-emerald-100 text-xs sm:text-sm font-semibold flex items-start gap-2">
+          <span class="shrink-0">📍</span>
+          <span>مديرية الضليعة – محافظة حضرموت (هضبة صخرية جافة تعاني من شح المياه)</span>
+        </p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+        <div class="bg-black/20 border border-white/15 rounded-2xl px-4 py-3 text-xs sm:text-sm space-y-0.5">
+          <div class="text-emerald-200 font-bold text-xs">🏢 الجهة المطّلعة للعرض:</div>
+          <div class="font-extrabold">شركة المستكشفون للأعمال الجيولوجية والجيوفيزيائية</div>
+          <div class="text-emerald-100/90 text-xs">(س.ت: 5704 / 25 – الجمهورية اليمنية)</div>
+        </div>
+
+        <button
+          type="button"
+          onclick="shareAppOnWhatsApp()"
+          class="bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm sm:text-base px-6 py-3.5 rounded-2xl shadow-lg transition flex items-center justify-center gap-2.5 shrink-0"
+        >
+          <span class="text-lg">💬</span>
+          <span>مشاركة عبر واتساب</span>
+        </button>
+      </div>
+
+      <!-- Write-once app URL lock bar for file:// launches (hidden once locked or on http/https) -->
+      <div id="file-protocol-url-bar" class="hidden bg-black/25 border border-white/20 rounded-2xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <span class="text-xs font-bold text-amber-200 shrink-0">تثبيت رابط التطبيق لمرة واحدة (ملف محلي):</span>
+        <input
+          id="app-url-lock-input"
+          type="url"
+          placeholder="https://example.com/well_tracker.html"
+          class="flex-1 rounded-xl bg-white/95 text-slate-900 placeholder:text-slate-400 px-3 py-2 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-300"
+        />
+        <button
+          type="button"
+          onclick="lockAppUrlOnce()"
+          class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs px-4 py-2 rounded-xl transition shrink-0"
+        >
+          اعتماد الرابط نهائيًا
+        </button>
+      </div>
+    </header>
+
+    <!-- Inline Alert Banner -->
+    <div id="error-banner" class="hidden rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 text-xs sm:text-sm font-bold flex items-center justify-between gap-3">
+      <span id="error-text"></span>
+      <button type="button" onclick="setError('')" class="text-rose-700 hover:underline text-xs font-extrabold shrink-0">إغلاق</button>
+    </div>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="مؤشرات المشروع">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <div class="text-xs font-bold text-slate-500">التكلفة الإجمالية (حالة هدم)</div>
+        <div class="text-xl sm:text-2xl font-extrabold text-teal-950 mt-1">288,800 <span class="text-xs font-bold">ر.س</span></div>
+        <div class="text-[11px] text-slate-500 mt-1">لعمق 350 م (قابل للزيادة أو النقصان)</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <div class="text-xs font-bold text-slate-500">إجمالي الأسهم (100 ر.س/سهم)</div>
+        <div class="text-xl sm:text-2xl font-extrabold text-teal-950 mt-1">2,888 <span class="text-xs font-bold">سهم</span></div>
+        <div class="text-[11px] text-slate-500 mt-1">قيمة السهم الواحد: 100 ريال سعودي</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <div class="text-xs font-bold text-slate-500">الأسهم المؤكدة</div>
+        <div id="kpi-paid-shares" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1">0 سهم</div>
+        <div id="kpi-paid-amount" class="text-[11px] text-slate-500 mt-1">0 ر.س</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+        <div class="text-xs font-bold text-slate-500">الأسهم المتبقية</div>
+        <div id="kpi-remaining-shares" class="text-xl sm:text-2xl font-extrabold text-amber-700 mt-1">2,888</div>
+        <div id="kpi-progress-text" class="text-[11px] text-slate-500 mt-1">نسبة الإنجاز: 0%</div>
+      </div>
+    </section>
+
+    <!-- Completion Bar -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-2">
+      <div class="flex items-center justify-between text-xs font-extrabold text-slate-700">
+        <span>مؤشر اكتمال الأسهم المؤكدة</span>
+        <span id="progress-pct-label">0%</span>
+      </div>
+      <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+        <div id="progress-bar-fill" class="h-full bg-gradient-to-l from-emerald-500 to-teal-800 rounded-full transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- Locked Receiver Details & Write-Once 2-Slot IndexedDB PDF Vault -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-teal-950">بيانات المستلم الثابتة</h2>
+          <span class="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">مقفلة</span>
+        </div>
+        <dl class="space-y-2 text-xs sm:text-sm">
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
+            <dt class="text-slate-500 font-semibold">المسؤول عن الاستلام</dt>
+            <dd class="font-extrabold text-slate-900">سالم عبدالله بن سلمان</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
+            <dt class="text-slate-500 font-semibold">الموقع</dt>
+            <dd class="font-bold text-slate-800">الضليعة مديرية الضليعة</dd>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-100 pb-1.5">
+            <dt class="text-slate-500 font-semibold">الجوال / واتساب</dt>
+            <dd class="font-mono font-bold text-teal-900" dir="ltr">+967776842410</dd>
+          </div>
+          <div class="flex justify-between gap-2">
+            <dt class="text-slate-500 font-semibold">طريقة المساهمة</dt>
+            <dd class="font-extrabold text-emerald-700">حوالة بنكية</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-teal-950">خزنة ملفات PDF (مرة واحدة فقط — ملفان)</h2>
+          <span id="vault-lock-status" class="text-[10px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">IndexedDB • مقفلة بعد الرفع</span>
+        </div>
+        <div id="pdf-vault-slots" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- Contributions Form, OCR Receipt Verification, Search & Table (group-distribution locked) -->
+    <section class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="form-heading" class="text-base sm:text-lg font-extrabold text-teal-950">تسجيل وسجل المساهمات المؤكدة</h2>
+          <p id="shares-preview" class="text-xs font-bold text-emerald-700 mt-0.5">عدد الأسهم المقابلة: 0 سهم</p>
+        </div>
+        <span class="text-[10px] font-bold bg-slate-100 text-slate-700 px-3 py-1 rounded-full">السجل مقفل ضد التعديل أو الحذف أو التصفير</span>
+      </div>
+
+      <form id="contribution-form" onsubmit="submitContribution(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <input id="donor-name" type="text" placeholder="اسم المساهم (أو فاعل خير)" class="sm:col-span-4 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <input id="amount-input" type="number" min="100" step="100" required oninput="syncSharesPreview()" placeholder="المبلغ (ر.س)" class="sm:col-span-3 rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <input id="ref-input" type="text" placeholder="رقم المرجع / ملاحظة" class="sm:col-span-3 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+        <button id="submit-btn" type="submit" class="sm:col-span-2 bg-teal-900 hover:bg-teal-800 text-white font-extrabold text-sm rounded-xl py-2 px-3 transition">تحقق وإضافة</button>
+
+        <div class="sm:col-span-12 border border-slate-200 bg-slate-50/90 rounded-xl p-3.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="receipt-input" class="text-xs font-extrabold text-teal-950">سند الحوالة البنكية (إجباري — صورة أو PDF)</label>
+            <span id="receipt-status-badge" class="text-[10px] font-bold bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">بانتظار إرفاق السند</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="receipt-input" type="file" accept="image/*,application/pdf,.pdf" onchange="handleReceiptSelected(event)" class="block w-full sm:w-auto flex-1 text-xs text-slate-700 file:ml-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-teal-900 file:text-white hover:file:bg-teal-800 cursor-pointer" />
+            <button type="button" onclick="clearSelectedReceipt()" class="text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-3 py-1.5 rounded-lg">إزالة السند</button>
+          </div>
+          <div id="receipt-ocr-feedback" class="text-xs font-bold text-slate-600">
+            يتم التحقق تلقائيا من ظهور اسم المستلم سالم عبدالله بن سلمان / في السند قبل اعتماد المساهمة.
+          </div>
+          <div id="receipt-manual-fallback" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+            <p class="text-xs font-bold text-amber-900">
+              تعذر قراءة نص السند بوضوح (قد يكون ممسوحًا ضوئيًا أو غير واضح). يمكنك إرساله للمراجعة اليدوية دون اعتماده تلقائيًا في عدّاد الأسهم.
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="submitManualReviewReceipt()" class="bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs px-3.5 py-1.5 rounded-lg transition">إرسال للمراجعة اليدوية (قيد التحقق)</button>
+              <a href="https://wa.me/967776842410" target="_blank" rel="noopener noreferrer" class="bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-3.5 py-1.5 rounded-lg transition">إرسال السند لواتساب المسؤول</a>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <!-- Search Bar & Count -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 w-full sm:w-auto flex-1 max-w-md">
+          <div class="relative flex-1">
+            <input
+              id="search-input"
+              type="search"
+              oninput="renderTable()"
+              placeholder="بحث بالاسم أو المرجع أو السند (اسم الملف / الحالة)..."
+              class="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+            <button
+              id="clear-search-btn"
+              type="button"
+              onclick="clearSearchInput()"
+              title="مسح البحث"
+              class="hidden absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-extrabold px-1"
+            >
+              ✕
+            </button>
+          </div>
+          <button
+            type="button"
+            onclick="renderTable()"
+            class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl border border-slate-200 shrink-0 transition"
+          >
+            بحث
+          </button>
+        </div>
+        <span id="log-count" class="font-bold text-slate-500 whitespace-nowrap">0 مساهمة</span>
+      </div>
+
+      <!-- Responsive RTL Contributions Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200 -mx-1 sm:mx-0">
+        <table class="w-full min-w-[640px] text-right text-xs sm:text-sm border-collapse">
+          <thead class="bg-slate-50 text-slate-600 font-extrabold border-b border-slate-200">
+            <tr>
+              <th class="py-2.5 px-3 whitespace-nowrap">المساهم</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">الأسهم</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">المبلغ</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">الحالة / السند</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">المرجع / ملاحظة</th>
+              <th class="py-2.5 px-3 whitespace-nowrap">التاريخ</th>
+            </tr>
+          </thead>
+          <tbody id="log-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Receipt Preview Modal -->
+  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeReceiptModal(event)">
+    <div class="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between gap-2 px-4 py-3 bg-slate-900 text-white">
+        <div class="min-w-0">
+          <h3 id="receipt-modal-title" class="text-sm font-extrabold truncate">معاينة سند الحوالة</h3>
+          <p id="receipt-modal-meta" class="text-[11px] text-slate-300 truncate"></p>
+        </div>
+        <button type="button" onclick="closeReceiptModal()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shrink-0">إغلاق</button>
+      </div>
+      <div id="receipt-modal-body" class="p-4 bg-slate-50 max-h-[75vh] overflow-auto flex items-center justify-center text-xs text-slate-600"></div>
+    </div>
+  </div>
+
+  <script>
+    // Hard-locked project, receiver, and group-distribution freeze constants
+    const APP_FREEZE_STATE = Object.freeze({
+      lockedForGroups: true,
+      allowVaultUploadOnce: true,
+      allowUrlLockOnce: true,
+      allowEditContributions: false,
+      allowDeleteContributions: false,
+      allowResetContributions: false,
+      allowExportOrPrint: false
+    });
+
+    const TOTAL_COST = 288800;
+    const SHARE_PRICE = 100;
+    const TOTAL_SHARES = 2888;
+    const RECEIVER = Object.freeze({
+      name: 'سالم عبدالله بن سلمان',
+      location: 'الضليعة مديرية الضليعة',
+      phone: '+967776842410',
+      method: 'حوالة بنكية'
+    });
+
+    const PDF_SLOTS = Object.freeze([
+      Object.freeze({ slot: 1, defaultName: 'عرض سعر حفر بئر الخانق.pdf', label: 'الملف الأول: عرض السعر' }),
+      Object.freeze({ slot: 2, defaultName: 'التقرير الفني - منطقة الخانق.pdf', label: 'الملف الثاني: التقرير الفني' })
+    ]);
+
+    const CONTRIBUTIONS_KEY = 'khaniq_well_contributions_v6';
+    const PDF_META_KEY = 'khaniq_well_pdf_vault_meta_v4';
+    const LOCKED_APP_URL_KEY = 'khaniq_well_locked_app_url_v1';
+    const FREEZE_STAMP_KEY = 'khaniq_well_group_freeze_v1';
+    const DB_NAME = 'KhaniqWellPdfVaultDB_v4';
+    const DB_STORE = 'pdfs';
+
+    const PDFJS_CDN_CONFIGS = [
+      {
+        moduleUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs',
+        workerSrc: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs',
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/cmaps/',
+        standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/standard_fonts/',
+        wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/wasm/'
+      },
+      {
+        moduleUrl: 'https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.min.mjs',
+        workerSrc: 'https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs',
+        cMapUrl: 'https://unpkg.com/pdfjs-dist@4.8.69/cmaps/',
+        standardFontDataUrl: 'https://unpkg.com/pdfjs-dist@4.8.69/standard_fonts/',
+        wasmUrl: 'https://unpkg.com/pdfjs-dist@4.8.69/wasm/'
+      }
+    ];
+
+    let activePdfCdnConfig = PDFJS_CDN_CONFIGS[0];
+    let pdfjsLibPromise = null;
+    let contributions = loadContributions();
+    let pdfMeta = loadPdfMeta();
+    let selectedReceipt = null;
+    let receiptVerifyToken = 0;
+    let viewerRenderToken = 0;
+
+    let viewerState = {
+      open: false,
+      slot: null,
+      doc: null,
+      bytes: null,
+      blobUrl: null,
+      viewMode: 'all',
+      pageNum: 1,
+      numPages: 0,
+      zoomMode: 'fit',
+      zoomScale: 1
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function setError(msg) {
+      const banner = document.getElementById('error-banner');
+      const text = document.getElementById('error-text');
+      if (!msg) { banner.classList.add('hidden'); text.textContent = ''; return; }
+      text.textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function persistFreezeStamp() {
+      try {
+        if (!localStorage.getItem(FREEZE_STAMP_KEY)) {
+          localStorage.setItem(FREEZE_STAMP_KEY, JSON.stringify({
+            locked: true,
+            title: 'مشروع حفر بئر مياه ارتوازية - منطقة الخانق',
+            receiver: RECEIVER.name,
+            lockedAt: new Date().toISOString()
+          }));
+        }
+      } catch {}
+    }
+
+    function loadContributions() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(CONTRIBUTIONS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch { return []; }
+    }
+
+    function saveContributions() {
+      try { localStorage.setItem(CONTRIBUTIONS_KEY, JSON.stringify(contributions)); }
+      catch { setError('تعذر حفظ سجل المساهمات في التخزين المحلي.'); }
+    }
+
+    function loadPdfMeta() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(PDF_META_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch { return {}; }
+    }
+
+    function savePdfMeta() {
+      try { localStorage.setItem(PDF_META_KEY, JSON.stringify(pdfMeta)); }
+      catch { setError('تعذر حفظ بيانات خزنة PDF.'); }
+    }
+
+    // Write-once WhatsApp app-URL sharing with hard lock
+    function isHttpOrHttpsUrl() {
+      return location.protocol === 'http:' || location.protocol === 'https:';
+    }
+
+    function getCanonicalAppUrl() {
+      if (isHttpOrHttpsUrl()) {
+        return `${location.origin}${location.pathname}${location.search}`;
+      }
+      const locked = localStorage.getItem(LOCKED_APP_URL_KEY);
+      return locked && /^https?:\/\//i.test(locked) ? locked : '';
+    }
+
+    function initAppUrlLockBar() {
+      const bar = document.getElementById('file-protocol-url-bar');
+      if (!bar) return;
+      if (isHttpOrHttpsUrl() || localStorage.getItem(LOCKED_APP_URL_KEY)) {
+        bar.classList.add('hidden');
+      } else {
+        bar.classList.remove('hidden');
+      }
+    }
+
+    function lockAppUrlOnce() {
+      if (!APP_FREEZE_STATE.allowUrlLockOnce || localStorage.getItem(LOCKED_APP_URL_KEY)) {
+        initAppUrlLockBar();
+        return setError('رابط التطبيق مقفل نهائيًا ولا يمكن تغييره.');
+      }
+      const input = document.getElementById('app-url-lock-input');
+      const val = (input?.value || '').trim();
+      if (!/^https?:\/\//i.test(val)) {
+        return setError('يرجى إدخال رابط صحيح يبدأ بـ http:// أو https:// لاعتماده لمرة واحدة.');
+      }
+      localStorage.setItem(LOCKED_APP_URL_KEY, val);
+      if (input) input.disabled = true;
+      setError('');
+      initAppUrlLockBar();
+    }
+
+    function shareAppOnWhatsApp() {
+      const appUrl = getCanonicalAppUrl();
+      if (!appUrl) {
+        initAppUrlLockBar();
+        return setError('أدخل رابط التطبيق مرة واحدة في الشريط أعلاه ليُرسل تلقائيًا في واتساب.');
+      }
+      const paidShares = contributions.filter((i) => i.status !== 'pending_review').reduce((s, i) => s + i.shares, 0);
+      const remainingShares = Math.max(0, TOTAL_SHARES - paidShares);
+      const text = [
+        '💧 *مشروع حفر بئر مياه ارتوازية - منطقة الخانق*',
+        `الأسهم المؤكدة: ${paidShares.toLocaleString('en-US')} | المتبقية: ${remainingShares.toLocaleString('en-US')} من ${TOTAL_SHARES.toLocaleString('en-US')}`,
+        `رابط التطبيق: ${appUrl}`
+      ].join('\n');
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    }
+
+    // Write-once 2-slot IndexedDB PDF vault
+    function openPdfDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'slot' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function getPdfFromVault(slot) {
+      const db = await openPdfDb();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(slot);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function writePdfOnceToVault(slot, file) {
+      if (!APP_FREEZE_STATE.allowVaultUploadOnce) throw new Error('SLOT_LOCKED');
+      if (await getPdfFromVault(slot) || pdfMeta[slot]) throw new Error('SLOT_LOCKED');
+      const buffer = await file.arrayBuffer();
+      const db = await openPdfDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put({
+          slot,
+          name: file.name || PDF_SLOTS[slot - 1].defaultName,
+          size: file.size,
+          type: 'application/pdf',
+          bytes: buffer,
+          uploadedAt: new Date().toISOString()
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      pdfMeta[slot] = { name: file.name || PDF_SLOTS[slot - 1].defaultName, size: file.size, uploadedAt: new Date().toISOString() };
+      savePdfMeta();
+    }
+
+    async function uploadSlotOnce(slot, file) {
+      if (!file) return;
+      if (!(file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+        return setError('يرجى اختيار ملف بصيغة PDF فقط.');
+      }
+      try {
+        await writePdfOnceToVault(slot, file);
+        setError('');
+        renderPdfVaultSlots();
+        if (viewerState.open && viewerState.slot === slot) await openPdfViewer(slot);
+      } catch (err) {
+        setError(err?.message === 'SLOT_LOCKED'
+          ? 'هذه الخانة مقفلة لأن الملف أُضيف لمرة واحدة ولا يمكن تغييره.'
+          : 'تعذر حفظ ملف PDF في الخزنة.');
+      }
+    }
+
+    function renderPdfVaultSlots() {
+      const container = document.getElementById('pdf-vault-slots');
+      const vaultStatus = document.getElementById('vault-lock-status');
+      const lockedCount = PDF_SLOTS.filter((cfg) => Boolean(pdfMeta[cfg.slot])).length;
+      if (vaultStatus) {
+        vaultStatus.textContent = lockedCount === PDF_SLOTS.length
+          ? 'IndexedDB • مقفل نهائيًا (2/2)'
+          : `IndexedDB • مقفل بعد الرفع (${lockedCount}/2)`;
+      }
+      container.innerHTML = PDF_SLOTS.map((cfg) => {
+        const meta = pdfMeta[cfg.slot];
+        const locked = Boolean(meta);
+        const directUrl = `${location.origin}${location.pathname}?pdf=${cfg.slot}`;
+        return `
+          <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 flex flex-col justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-teal-950">${escapeHtml(cfg.label)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${locked ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                  ${locked ? 'مقفل نهائيًا' : 'متاح للرفع مرة واحدة'}
+                </span>
+              </div>
+              <div class="text-xs text-slate-600 truncate">${escapeHtml(meta ? meta.name : cfg.defaultName)}</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${locked
+                ? `<button type="button" onclick="openPdfViewer(${cfg.slot})" class="bg-teal-900 hover:bg-teal-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">فتح الملف</button>
+                   <button type="button" onclick="copyDirectPdfLink('${directUrl}')" class="bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-lg transition">نسخ رابط مباشر</button>`
+                : `<label class="cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg transition">
+                     رفع PDF (مرة واحدة)
+                     <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="uploadSlotOnce(${cfg.slot}, this.files[0])" />
+                   </label>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyDirectPdfLink(url) {
+      const temp = document.createElement('textarea');
+      temp.value = url;
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand('copy'); setError(''); } catch { setError('تعذر نسخ الرابط تلقائيًا.'); }
+      document.body.removeChild(temp);
+    }
+
+    // PDF.js v4.8.69 loader with CDN fallback and offline graceful degradation
+    async function loadPdfJsWithFallback() {
+      if (pdfjsLibPromise) return pdfjsLibPromise;
+      pdfjsLibPromise = (async () => {
+        for (const cfg of PDFJS_CDN_CONFIGS) {
+          try {
+            const mod = await import(cfg.moduleUrl);
+            if (mod?.GlobalWorkerOptions) {
+              mod.GlobalWorkerOptions.workerSrc = cfg.workerSrc;
+              activePdfCdnConfig = cfg;
+              return mod;
+            }
+          } catch {}
+        }
+        pdfjsLibPromise = null;
+        throw new Error('PDFJS_LOAD_FAILED');
+      })();
+      return pdfjsLibPromise;
+    }
+
+    function revokeViewerBlobUrl() {
+      if (viewerState.blobUrl) { URL.revokeObjectURL(viewerState.blobUrl); viewerState.blobUrl = null; }
+    }
+
+    function closePdfViewer() {
+      viewerRenderToken++;
+      viewerState.open = false;
+      revokeViewerBlobUrl();
+      if (viewerState.doc) { viewerState.doc.destroy().catch(() => {}); viewerState.doc = null; }
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      document.getElementById('pdf-viewer-overlay').classList.add('hidden');
+      if (location.hash.startsWith('#pdf=')) history.replaceState(null, '', location.pathname + location.search);
+    }
+
+    function openCurrentPdfInNewTab() {
+      if (!viewerState.bytes) return;
+      revokeViewerBlobUrl();
+      viewerState.blobUrl = URL.createObjectURL(new Blob([viewerState.bytes], { type: 'application/pdf' }));
+      window.open(viewerState.blobUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    function toggleViewerFullscreen() {
+      const overlay = document.getElementById('pdf-viewer-overlay');
+      if (!document.fullscreenElement) {
+        overlay.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+
+    function updateViewerControlsUi() {
+      const modeBtn = document.getElementById('viewer-mode-btn');
+      const prevBtn = document.getElementById('viewer-prev-btn');
+      const nextBtn = document.getElementById('viewer-next-btn');
+      const isAll = viewerState.viewMode === 'all';
+      if (modeBtn) modeBtn.textContent = isAll ? 'عرض صفحة واحدة' : 'عرض جميع الصفحات';
+      if (prevBtn) prevBtn.disabled = isAll || viewerState.pageNum <= 1;
+      if (nextBtn) nextBtn.disabled = isAll || viewerState.pageNum >= viewerState.numPages;
+      [prevBtn, nextBtn].forEach((b) => {
+        if (!b) return;
+        b.classList.toggle('opacity-40', b.disabled);
+        b.classList.toggle('cursor-not-allowed', b.disabled);
+      });
+    }
+
+    async function openPdfViewer(slot) {
+      const overlay = document.getElementById('pdf-viewer-overlay');
+      const emptyState = document.getElementById('viewer-empty-state');
+      const stageWrap = document.getElementById('viewer-stage-wrap');
+      const titleEl = document.getElementById('viewer-title');
+      const statusEl = document.getElementById('viewer-status');
+      const uploadInput = document.getElementById('viewer-upload-input');
+      const uploadLabel = document.getElementById('viewer-upload-label');
+
+      viewerState.open = true;
+      viewerState.slot = slot;
+      overlay.classList.remove('hidden');
+
+      const cfg = PDF_SLOTS.find((s) => s.slot === slot) || PDF_SLOTS[0];
+      const record = await getPdfFromVault(slot);
+
+      if (!record?.bytes) {
+        titleEl.textContent = cfg.defaultName;
+        document.getElementById('viewer-empty-title').textContent = `لم يُرفع «${cfg.defaultName}» في هذه الخانة بعد`;
+        const alreadyLocked = Boolean(pdfMeta[slot]);
+        if (uploadLabel) uploadLabel.classList.toggle('hidden', alreadyLocked);
+        uploadInput.onchange = (e) => uploadSlotOnce(slot, e.target.files?.[0]);
+        emptyState.classList.remove('hidden');
+        stageWrap.classList.add('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      stageWrap.classList.remove('hidden');
+      titleEl.textContent = record.name || cfg.defaultName;
+      statusEl.textContent = 'جاري تحميل الملف وجميع صفحاته بدقة عالية...';
+
+      try {
+        const pdfjsLib = await loadPdfJsWithFallback();
+        const bytesCopy = new Uint8Array(record.bytes.slice(0));
+        viewerState.bytes = bytesCopy;
+        if (viewerState.doc) await viewerState.doc.destroy().catch(() => {});
+
+        const doc = await pdfjsLib.getDocument({
+          data: bytesCopy,
+          cMapUrl: activePdfCdnConfig.cMapUrl,
+          cMapPacked: true,
+          standardFontDataUrl: activePdfCdnConfig.standardFontDataUrl,
+          wasmUrl: activePdfCdnConfig.wasmUrl,
+          useSystemFonts: true,
+          isEvalSupported: false
+        }).promise;
+
+        viewerState.doc = doc;
+        viewerState.numPages = doc.numPages;
+        viewerState.pageNum = 1;
+        viewerState.viewMode = 'all';
+        viewerState.zoomMode = 'fit';
+        viewerState.zoomScale = 1;
+        updateViewerControlsUi();
+        await renderViewerPages();
+      } catch {
+        statusEl.textContent = 'تعذر تحميل مكتبة PDF.js (قد يكون الاتصال بالإنترنت غير متاح). يمكنك فتح الملف في تبويب مستقل.';
+      }
+    }
+
+    function computeSupersampledScale(baseViewport, availableWidth, cssScale, totalPages) {
+      const baseDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3.5);
+      let renderScale = Math.min(cssScale * baseDpr, 4.0);
+      const estPixels = (baseViewport.width * renderScale) * (baseViewport.height * renderScale);
+      const perPageBudget = totalPages > 12 ? 12_000_000 : 22_000_000;
+      if (estPixels > perPageBudget) {
+        const factor = Math.sqrt(perPageBudget / estPixels);
+        renderScale = Math.max(cssScale, renderScale * factor);
+      }
+      return renderScale;
+    }
+
+    async function renderSinglePageToShell(page, pageNum, totalPages, availableWidth, cssScale, token) {
+      const baseViewport = page.getViewport({ scale: 1 });
+      const renderScale = computeSupersampledScale(baseViewport, availableWidth, cssScale, totalPages);
+      const viewport = page.getViewport({ scale: renderScale });
+
+      const displayW = Math.floor(baseViewport.width * cssScale);
+      const displayH = Math.floor(baseViewport.height * cssScale);
+
+      const offscreen = document.createElement('canvas');
+      offscreen.width = Math.floor(viewport.width);
+      offscreen.height = Math.floor(viewport.height);
+      const offCtx = offscreen.getContext('2d', { alpha: false });
+      offCtx.imageSmoothingEnabled = true;
+      offCtx.imageSmoothingQuality = 'high';
+
+      await page.render({ canvasContext: offCtx, viewport }).promise;
+      if (token !== viewerRenderToken) return null;
+
+      const shell = document.createElement('div');
+      shell.className = 'pdf-page-shell';
+      shell.style.width = `${displayW}px`;
+      shell.style.maxWidth = '100%';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'pdf-page-canvas';
+      canvas.width = offscreen.width;
+      canvas.height = offscreen.height;
+      canvas.style.width = `${displayW}px`;
+      canvas.style.height = `${displayH}px`;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.drawImage(offscreen, 0, 0);
+
+      const badge = document.createElement('span');
+      badge.className = 'pdf-page-badge';
+      badge.textContent = `صفحة ${pageNum} / ${totalPages}`;
+
+      shell.appendChild(canvas);
+      shell.appendChild(badge);
+      return shell;
+    }
+
+    async function renderViewerPages() {
+      if (!viewerState.doc) return;
+      const token = ++viewerRenderToken;
+      const container = document.getElementById('viewer-pages-container');
+      const statusEl = document.getElementById('viewer-status');
+      const infoEl = document.getElementById('viewer-page-info');
+      const availableWidth = Math.max(280, (container.clientWidth || window.innerWidth - 48) - 24);
+
+      container.innerHTML = '';
+
+      if (viewerState.viewMode === 'single') {
+        infoEl.textContent = `صفحة ${viewerState.pageNum} من ${viewerState.numPages}`;
+        statusEl.textContent = `جاري عرض الصفحة ${viewerState.pageNum}...`;
+        const page = await viewerState.doc.getPage(viewerState.pageNum);
+        if (token !== viewerRenderToken) return;
+        const baseViewport = page.getViewport({ scale: 1 });
+        const cssScale = viewerState.zoomMode === 'fit' ? availableWidth / baseViewport.width : viewerState.zoomScale;
+        const shell = await renderSinglePageToShell(page, viewerState.pageNum, viewerState.numPages, availableWidth, cssScale, token);
+        if (token !== viewerRenderToken || !shell) return;
+        container.appendChild(shell);
+        statusEl.textContent = '';
+        return;
+      }
+
+      infoEl.textContent = `جميع الصفحات (${viewerState.numPages})`;
+      for (let p = 1; p <= viewerState.numPages; p++) {
+        if (token !== viewerRenderToken) return;
+        statusEl.textContent = `جاري عرض الصفحة ${p} من ${viewerState.numPages}...`;
+        const page = await viewerState.doc.getPage(p);
+        if (token !== viewerRenderToken) return;
+        const baseViewport = page.getViewport({ scale: 1 });
+        const cssScale = viewerState.zoomMode === 'fit' ? availableWidth / baseViewport.width : viewerState.zoomScale;
+        const shell = await renderSinglePageToShell(page, p, viewerState.numPages, availableWidth, cssScale, token);
+        if (token !== viewerRenderToken || !shell) return;
+        container.appendChild(shell);
+      }
+      if (token === viewerRenderToken) statusEl.textContent = '';
+    }
+
+    function toggleViewerViewMode() {
+      viewerState.viewMode = viewerState.viewMode === 'all' ? 'single' : 'all';
+      updateViewerControlsUi();
+      renderViewerPages();
+    }
+
+    function changeViewerPage(delta) {
+      if (viewerState.viewMode !== 'single') return;
+      const next = viewerState.pageNum + delta;
+      if (next >= 1 && next <= viewerState.numPages) {
+        viewerState.pageNum = next;
+        updateViewerControlsUi();
+        renderViewerPages();
+      }
+    }
+
+    function setViewerZoomMode(mode) {
+      viewerState.zoomMode = mode === 'fit' ? 'fit' : 'custom';
+      if (mode !== 'fit') viewerState.zoomScale = mode;
+      renderViewerPages();
+    }
+
+    function adjustViewerZoom(delta) {
+      const cur = viewerState.zoomMode === 'fit' ? 1 : viewerState.zoomScale;
+      viewerState.zoomMode = 'custom';
+      viewerState.zoomScale = Math.min(3, Math.max(0.5, Number((cur + delta).toFixed(2))));
+      renderViewerPages();
+    }
+
+    function checkDirectPdfRoute() {
+      const params = new URLSearchParams(location.search);
+      const hashMatch = location.hash.match(/^#pdf=(1|2)$/);
+      const queryMatch = params.get('pdf');
+      const slot = Number(queryMatch === '1' || queryMatch === '2' ? queryMatch : (hashMatch ? hashMatch[1] : 0));
+      if (slot === 1 || slot === 2) openPdfViewer(slot);
+    }
+
+    // Arabic normalization and receiver verification
+    function normalizeArabicForMatch(text) {
+      return String(text || '')
+        .toLowerCase()
+        .replace(/[\u064B-\u065F\u0670]/g, '').replace(/\u0640/g, '')
+        .replace(/[أإآٱ]/g, 'ا').replace(/[ىئ]/g, 'ي').replace(/ؤ/g, 'و').replace(/ة/g, 'ه')
+        .replace(/[^\u0621-\u064Aa-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function matchReceiverNameInText(rawText) {
+      const norm = normalizeArabicForMatch(rawText);
+      const compact = norm.replace(/\s+/g, '');
+      const candidates = [
+        { label: 'سالم عبدالله بن سلمان', tokens: ['سالم', 'عبدالله', 'بن', 'سلمان'], compact: 'سالمعبداللهبنسلمان' },
+        { label: 'سالم بن سلمان', tokens: ['سالم', 'بن', 'سلمان'], compact: 'سالمبنسلمان' }
+      ];
+      for (const c of candidates) {
+        if (compact.includes(c.compact) || c.tokens.every((t) => norm.includes(t))) return { matched: true, alias: c.label };
+      }
+      return { matched: false, alias: '' };
+    }
+
+    async function extractTextFromPdfReceipt(file) {
+      const pdfjsLib = await loadPdfJsWithFallback();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const doc = await pdfjsLib.getDocument({
+        data: bytes,
+        cMapUrl: activePdfCdnConfig.cMapUrl,
+        cMapPacked: true,
+        standardFontDataUrl: activePdfCdnConfig.standardFontDataUrl,
+        useSystemFonts: true,
+        isEvalSupported: false
+      }).promise;
+
+      let text = '';
+      for (let p = 1; p <= Math.min(doc.numPages, 3); p++) {
+        const page = await doc.getPage(p);
+        const content = await page.getTextContent();
+        text += ' ' + content.items.map((it) => it.str || '').join(' ');
+      }
+
+      if (normalizeArabicForMatch(text).length < 4 && window.Tesseract?.recognize) {
+        const page = await doc.getPage(1);
+        const viewport = page.getViewport({ scale: 2.0 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        await page.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport }).promise;
+        const ocrRes = await window.Tesseract.recognize(canvas, 'ara+eng', { logger: () => {} });
+        text = (ocrRes?.data?.text || '').trim();
+      }
+      await doc.destroy().catch(() => {});
+      return text.trim();
+    }
+
+    async function extractTextFromImageReceipt(file) {
+      if (!window.Tesseract?.recognize) throw new Error('OCR_UNAVAILABLE');
+      const res = await window.Tesseract.recognize(file, 'ara+eng', { logger: () => {} });
+      return (res?.data?.text || '').trim();
+    }
+
+    function setReceiptUi(state, message, showFallback = false) {
+      const badge = document.getElementById('receipt-status-badge');
+      document.getElementById('receipt-ocr-feedback').textContent = message;
+      document.getElementById('receipt-manual-fallback').classList.toggle('hidden', !showFallback);
+      const map = {
+        verifying: ['جاري فحص السند...', 'bg-sky-100 text-sky-800'],
+        matched: ['مطابق — اعتماد تلقائي', 'bg-emerald-100 text-emerald-800'],
+        rejected: ['مرفوض — الاسم مخالف', 'bg-rose-100 text-rose-800'],
+        unreadable: ['غير مقروء — مراجعة يدوية', 'bg-amber-100 text-amber-800'],
+        idle: ['بانتظار إرفاق السند', 'bg-slate-200 text-slate-700']
+      };
+      const [label, cls] = map[state] || map.idle;
+      badge.textContent = label;
+      badge.className = `text-[10px] font-bold px-2.5 py-0.5 rounded-full ${cls}`;
+    }
+
+    function clearSelectedReceipt() {
+      receiptVerifyToken++;
+      selectedReceipt = null;
+      const input = document.getElementById('receipt-input');
+      if (input) input.value = '';
+      setReceiptUi('idle', 'يتم التحقق تلقائيا من ظهور اسم المستلم سالم عبدالله بن سلمان / في السند قبل اعتماد المساهمة.', false);
+    }
+
+    function readReceiptPreviewDataUrl(file, isPdf) {
+      return new Promise((resolve) => {
+        if (isPdf && file.size > 2 * 1024 * 1024) return resolve('');
+        if (!isPdf && file.size > 3 * 1024 * 1024) return resolve('');
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleReceiptSelected(event) {
+      const file = event.target.files?.[0];
+      if (!file) return clearSelectedReceipt();
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isImage = file.type.startsWith('image/');
+      if (!isPdf && !isImage) { clearSelectedReceipt(); return setError('يرجى إرفاق سند حوالة بصيغة صورة أو PDF فقط.'); }
+
+      const token = ++receiptVerifyToken;
+      selectedReceipt = { file, name: file.name, type: isPdf ? 'pdf' : 'image', status: 'verifying', matchedAlias: '' };
+      setError('');
+      setReceiptUi('verifying', `جاري تحليل السند (${file.name}) للتحقق من اسم المستلم...`, false);
+
+      try {
+        const extracted = isPdf ? await extractTextFromPdfReceipt(file) : await extractTextFromImageReceipt(file);
+        if (token !== receiptVerifyToken) return;
+        const previewDataUrl = await readReceiptPreviewDataUrl(file, isPdf);
+        if (token !== receiptVerifyToken) return;
+        selectedReceipt.extractedText = extracted || '';
+        selectedReceipt.previewDataUrl = previewDataUrl;
+
+        if (normalizeArabicForMatch(extracted).length < 4) {
+          selectedReceipt.status = 'unreadable';
+          return setReceiptUi('unreadable', 'النص المستخرج من السند غير واضح أو ممسوح ضوئيًا (أو تعذر تحميل محرك OCR دون إنترنت).', true);
+        }
+        const check = matchReceiverNameInText(extracted);
+        if (check.matched) {
+          selectedReceipt.status = 'matched';
+          selectedReceipt.matchedAlias = check.alias;
+          setReceiptUi('matched', `تم التحقق بنجاح: يظهر اسم المستلم (${check.alias}) في السند. سيتم اعتماد المساهمة تلقائيًا.`, false);
+        } else {
+          selectedReceipt.status = 'rejected';
+          setReceiptUi('rejected', 'تم رفض السند: الاسم الموجود لا يطابق المستلم المعتمد (سالم عبدالله بن سلمان / سالم بن سلمان).', false);
+        }
+      } catch {
+        if (token !== receiptVerifyToken) return;
+        selectedReceipt.status = 'unreadable';
+        setReceiptUi('unreadable', 'تعذر قراءة السند تلقائيًا (قد يكون الإنترنت غير متاح لمحرك OCR). يمكنك استخدام خيار المراجعة اليدوية أدناه.', true);
+      }
+    }
+
+    function openReceiptModal(id) {
+      const item = contributions.find((c) => c.id === id);
+      if (!item) return;
+      const modal = document.getElementById('receipt-modal');
+      const title = document.getElementById('receipt-modal-title');
+      const meta = document.getElementById('receipt-modal-meta');
+      const body = document.getElementById('receipt-modal-body');
+
+      title.textContent = item.receiptName || 'سند الحوالة';
+      const statusLabel = item.status === 'pending_review' ? 'قيد المراجعة اليدوية' : 'معتمدة تلقائيًا';
+      meta.textContent = `المساهم: ${item.name} — الحالة: ${statusLabel}${item.matchedAlias ? ` (${item.matchedAlias})` : ''}`;
+
+      if (item.receiptDataUrl && item.receiptType === 'image') {
+        body.innerHTML = `<img src="${item.receiptDataUrl}" alt="سند الحوالة" class="max-w-full max-h-[65vh] rounded-xl shadow border border-slate-200 object-contain" />`;
+      } else if (item.receiptDataUrl && item.receiptType === 'pdf') {
+        body.innerHTML = `<div class="w-full space-y-3 text-center"><iframe src="${item.receiptDataUrl}" class="w-full h-[55vh] rounded-xl border border-slate-200 bg-white"></iframe><a href="${item.receiptDataUrl}" download="${escapeHtml(item.receiptName || 'receipt.pdf')}" class="inline-block bg-teal-900 text-white text-xs font-bold px-4 py-2 rounded-xl">تنزيل السند PDF</a></div>`;
+      } else {
+        body.innerHTML = `<div class="text-center space-y-2 py-6"><p class="font-bold text-slate-700">ملف السند: ${escapeHtml(item.receiptName || 'غير متوفر')}</p><p class="text-slate-500">لم يتم حفظ معاينة مضغوطة لهذا السند محليًا.</p>${item.receiptText ? `<pre class="text-right bg-white border border-slate-200 rounded-xl p-3 whitespace-pre-wrap text-[11px] max-h-48 overflow-auto">${escapeHtml(item.receiptText)}</pre>` : ''}</div>`;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeReceiptModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      document.getElementById('receipt-modal').classList.add('hidden');
+    }
+
+    function submitManualReviewReceipt() {
+      const name = document.getElementById('donor-name').value.trim() || 'فاعل خير';
+      const amount = Number(document.getElementById('amount-input').value);
+      const reference = document.getElementById('ref-input').value.trim() || '—';
+      if (!selectedReceipt || selectedReceipt.status !== 'unreadable') return setError('خيار المراجعة اليدوية متاح فقط عندما يتعذر قراءة السند بوضوح.');
+      if (!Number.isFinite(amount) || amount < SHARE_PRICE || amount % SHARE_PRICE !== 0) return setError('يرجى إدخال مبلغ صحيح من مضاعفات 100 ريال سعودي.');
+
+      contributions.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        name, shares: amount / SHARE_PRICE, amount, reference,
+        status: 'pending_review',
+        receiptName: selectedReceipt.name,
+        receiptType: selectedReceipt.type,
+        receiptDataUrl: selectedReceipt.previewDataUrl || '',
+        receiptText: selectedReceipt.extractedText || '',
+        matchedAlias: '',
+        date: new Date().toLocaleDateString('ar-YE', { year: 'numeric', month: 'short', day: 'numeric' })
+      });
+      saveContributions();
+      resetFormUi();
+      renderAll();
+      setReceiptUi('idle', 'تم تسجيل المساهمة بحالة «قيد المراجعة اليدوية» ولن تُحسب في الأسهم المؤكدة إلا بعد الاعتماد.', false);
+    }
+
+    function syncSharesPreview() {
+      const amount = Number(document.getElementById('amount-input').value);
+      const shares = Number.isFinite(amount) && amount >= SHARE_PRICE ? Math.floor(amount / SHARE_PRICE) : 0;
+      document.getElementById('shares-preview').textContent = `عدد الأسهم المقابلة: ${shares.toLocaleString('en-US')} سهم`;
+    }
+
+    function resetFormUi() {
+      document.getElementById('contribution-form').reset();
+      document.getElementById('submit-btn').textContent = 'تحقق وإضافة';
+      document.getElementById('form-heading').textContent = 'تسجيل وسجل المساهمات المؤكدة';
+      clearSelectedReceipt();
+      syncSharesPreview();
+    }
+
+    function submitContribution(event) {
+      event.preventDefault();
+      const name = document.getElementById('donor-name').value.trim() || 'فاعل خير';
+      const amount = Number(document.getElementById('amount-input').value);
+      const reference = document.getElementById('ref-input').value.trim() || '—';
+
+      if (!Number.isFinite(amount) || amount < SHARE_PRICE || amount % SHARE_PRICE !== 0) {
+        return setError('يرجى إدخال مبلغ صحيح من مضاعفات 100 ريال سعودي.');
+      }
+      if (!selectedReceipt) return setError('إرفاق سند الحوالة (صورة أو PDF) إجباري لتسجيل المساهمة.');
+      if (selectedReceipt.status === 'verifying') return setError('يرجى انتظار انتهاء فحص السند تلقائيًا.');
+      if (selectedReceipt.status === 'rejected') return setError('لا يمكن تسجيل المساهمة: اسم المستلم في السند يخالف سالم عبدالله بن سلمان / سالم بن سلمان.');
+      if (selectedReceipt.status === 'unreadable') return setError('تعذر قراءة السند تلقائيًا. استخدم خيار «إرسال للمراجعة اليدوية» أو أرفق سندًا أوضح.');
+
+      const shares = amount / SHARE_PRICE;
+      const currentPaid = contributions.filter((i) => i.status !== 'pending_review').reduce((s, i) => s + i.shares, 0);
+      if (currentPaid + shares > TOTAL_SHARES) {
+        return setError(`الكمية تتجاوز الأسهم المتبقية (${(TOTAL_SHARES - currentPaid).toLocaleString('en-US')} سهم).`);
+      }
+
+      setError('');
+      contributions.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        name, shares, amount, reference,
+        status: 'approved',
+        receiptName: selectedReceipt.name,
+        receiptType: selectedReceipt.type,
+        receiptDataUrl: selectedReceipt.previewDataUrl || '',
+        receiptText: selectedReceipt.extractedText || '',
+        matchedAlias: selectedReceipt.matchedAlias || RECEIVER.name,
+        date: new Date().toLocaleDateString('ar-YE', { year: 'numeric', month: 'short', day: 'numeric' })
+      });
+      saveContributions();
+      resetFormUi();
+      renderAll();
+    }
+
+    function renderStats() {
+      const paidShares = contributions.filter((i) => i.status !== 'pending_review').reduce((s, i) => s + i.shares, 0);
+      const paidAmount = paidShares * SHARE_PRICE;
+      const remainingShares = Math.max(0, TOTAL_SHARES - paidShares);
+      const pct = Math.min(100, (paidShares / TOTAL_SHARES) * 100);
+      const pctLabel = pct > 0 && pct < 1 ? pct.toFixed(1) : Math.round(pct);
+
+      document.getElementById('kpi-paid-shares').textContent = `${paidShares.toLocaleString('en-US')} سهم`;
+      document.getElementById('kpi-paid-amount').textContent = `${paidAmount.toLocaleString('en-US')} ر.س`;
+      document.getElementById('kpi-remaining-shares').textContent = remainingShares.toLocaleString('en-US');
+      document.getElementById('kpi-progress-text').textContent = `نسبة الإنجاز: ${pctLabel}%`;
+      document.getElementById('progress-pct-label').textContent = `${pctLabel}%`;
+      document.getElementById('progress-bar-fill').style.width = `${pct}%`;
+    }
+
+    function clearSearchInput() {
+      const input = document.getElementById('search-input');
+      if (!input) return;
+      input.value = '';
+      renderTable();
+      input.focus();
+    }
+
+    function renderTable() {
+      const input = document.getElementById('search-input');
+      const clearBtn = document.getElementById('clear-search-btn');
+      const rawQuery = (input?.value || '').trim();
+      if (clearBtn) clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+
+      const qNorm = normalizeArabicForMatch(rawQuery);
+      const qLower = rawQuery.toLowerCase();
+
+      const filtered = contributions.filter((i) => {
+        if (!rawQuery) return true;
+        const statusText = i.status === 'pending_review' ? 'قيد المراجعة مراجعة يدوية' : 'معتمدة تلقائيا مؤكد';
+        const haystackRaw = [i.name, i.reference, i.receiptName, i.matchedAlias, i.receiptText, statusText].filter(Boolean).join(' ').toLowerCase();
+        const haystackNorm = normalizeArabicForMatch(haystackRaw);
+        return haystackRaw.includes(qLower) || (qNorm && haystackNorm.includes(qNorm));
+      });
+
+      document.getElementById('log-count').textContent = `${filtered.length} مساهمة`;
+      const tbody = document.getElementById('log-body');
+      if (!filtered.length) {
+        const emptyMsg = rawQuery ? 'لا توجد نتائج مطابقة للبحث الحالي.' : 'لا توجد مساهمات مسجلة بعد.';
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400 font-bold">${emptyMsg}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.map((item) => {
+        const isPending = item.status === 'pending_review';
+        const badge = isPending
+          ? '<span class="inline-block bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">قيد المراجعة</span>'
+          : '<span class="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">معتمدة تلقائيًا</span>';
+        return `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">${escapeHtml(item.name)}</td>
+            <td class="py-2.5 px-3 font-extrabold text-teal-900 whitespace-nowrap">${item.shares.toLocaleString('en-US')}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-700 whitespace-nowrap">${item.amount.toLocaleString('en-US')} ر.س</td>
+            <td class="py-2.5 px-3 min-w-[165px]">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${badge}
+                ${item.receiptName ? `<button type="button" onclick="openReceiptModal(${item.id})" class="text-[10px] font-bold text-teal-800 hover:underline whitespace-nowrap">عرض السند</button>` : ''}
+              </div>
+              <div class="text-[10px] text-slate-500 truncate max-w-[180px] mt-0.5">${escapeHtml(item.receiptName || '')}</div>
+            </td>
+            <td class="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">${escapeHtml(item.reference)}</td>
+            <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${escapeHtml(item.date)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() { renderStats(); renderTable(); renderPdfVaultSlots(); }
+
+    window.addEventListener('hashchange', checkDirectPdfRoute);
+    window.addEventListener('resize', () => { if (viewerState.open && viewerState.doc && viewerState.zoomMode === 'fit') renderViewerPages(); });
+    window.addEventListener('DOMContentLoaded', () => {
+      persistFreezeStamp();
+      initAppUrlLockBar();
+      syncSharesPreview();
+      renderAll();
+      checkDirectPdfRoute();
+    });
+  </script>
+</body>
+</html>
